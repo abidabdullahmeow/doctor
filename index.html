@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"><title>Doctor Portal | Cinnamedic</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; display: flex; margin: 0; background: #f0f2f5; }
+        nav { width: 250px; background: #1e272e; color: white; height: 100vh; padding: 20px; position: fixed; }
+        main { margin-left: 250px; padding: 40px; width: 100%; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .ai-box { border: 2px solid #8e44ad; background: #f5eef8; padding: 15px; border-radius: 10px; margin-top: 10px; }
+        input, textarea, select { width: 100%; padding: 10px; margin: 5px 0; border: 1px solid #ccc; border-radius: 5px; }
+        button { cursor: pointer; padding: 10px; border-radius: 5px; border: none; }
+        .btn-primary { background: #00cec9; color: white; }
+    </style>
+</head>
+<body>
+
+    <nav>
+        <h2>Cinnamedic 🩺</h2>
+        <button onclick="showTab('tab-treat')" style="width:100%">Treat Patient</button>
+        <button onclick="showTab('tab-meds')" style="width:100%">Medicine DB</button>
+        <button onclick="location.reload()" style="width:100%">Logout</button>
+    </nav>
+
+    <main id="app-content">
+        <div id="tab-treat" class="tab">
+            <div class="grid">
+                <div class="card">
+                    <h3>Current Patient</h3>
+                    <div id="active-queue"></div>
+                </div>
+                <div class="card">
+                    <h3>Prescription Builder</h3>
+                    <div id="ai-suggestion" class="ai-box">Cinnamedic AI: Waiting for symptoms...</div>
+                    <input type="text" id="p-symptoms" placeholder="Enter Symptoms (e.g. Fever, Cough)" onkeyup="runAI()">
+                    <div id="prescription-list"></div>
+                    <button class="btn-primary" onclick="printRx()">Print & Finish</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="tab-meds" class="tab" style="display:none;">
+            <div class="card">
+                <h3>Master Medicine Database (10 Points)</h3>
+                <div class="grid">
+                    <div>
+                        <input id="m-brand" placeholder="Brand Name">
+                        <input id="m-generic" placeholder="Generic Name">
+                        <select id="m-form"><option>Tablet</option><option>Syrup</option></select>
+                        <input id="m-strength" placeholder="Strength (500mg)">
+                        <textarea id="m-indications" placeholder="Indications"></textarea>
+                    </div>
+                    <div>
+                        <textarea id="m-contra" placeholder="Contraindications"></textarea>
+                        <textarea id="m-side" placeholder="Side Effects"></textarea>
+                        <textarea id="m-dose" placeholder="Dosage Instructions"></textarea>
+                        <input id="m-expiry" type="date">
+                        <button class="btn-primary" onclick="saveMed()">Save Medicine</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const firebaseConfig = { /* PASTE SAME CONFIG */ };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        const auth = firebase.auth();
+        let currentClinic = "clinic_001";
+        let activePatient = null;
+
+        // Auto-login check (Assumes Owner already approved)
+        auth.onAuthStateChanged(user => {
+            if(!user) location.href = "staff.html"; // Redirect to login
+            initData();
+        });
+
+        function initData() {
+            db.ref(`clinics/${currentClinic}/appointments`).on('value', snap => {
+                const div = document.getElementById('active-queue');
+                div.innerHTML = '';
+                snap.forEach(child => {
+                    const p = child.val();
+                    if(p.status === 'waiting') {
+                        div.innerHTML += `<div>#${p.serial} - ${p.name} <button onclick="treat('${child.key}', '${p.name}', '${p.serial}')">Treat</button></div>`;
+                    }
+                });
+            });
+        }
+
+        function runAI() {
+            const sym = document.getElementById('p-symptoms').value.toLowerCase();
+            const ai = document.getElementById('ai-suggestion');
+            if(sym.includes('fever')) ai.innerText = "Cinnamedic AI: Suggesting Paracetamol 500mg (1+0+1) for 3 days.";
+            else if(sym.includes('cough')) ai.innerText = "Cinnamedic AI: Suggesting Syrup Expec (2 tsp 3x daily).";
+        }
+
+        function saveMed() {
+            const brand = document.getElementById('m-brand').value;
+            db.ref('master_medicines').push({
+                brand, generic: document.getElementById('m-generic').value,
+                indications: document.getElementById('m-indications').value,
+                contra: document.getElementById('m-contra').value
+            });
+            alert("Medicine added to database!");
+        }
+
+        function treat(id, name, serial) {
+            activePatient = { id, name, serial };
+            db.ref(`clinics/${currentClinic}/now_treating`).set(serial);
+            alert("Treating: " + name);
+        }
+
+        function printRx() {
+            if(!activePatient) return alert("Select patient");
+            window.print();
+            db.ref(`clinics/${currentClinic}/appointments/${activePatient.id}`).update({ status: 'done' });
+        }
+
+        function showTab(t) {
+            document.querySelectorAll('.tab').forEach(el => el.style.display = 'none');
+            document.getElementById(t).style.display = 'block';
+        }
+    </script>
+</body>
+</html>
